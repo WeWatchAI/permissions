@@ -1,0 +1,38 @@
+name: Validate
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  aws:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Policies are valid JSON
+        run: |
+          for f in aws/policies/*.json; do
+            jq empty "$f" && echo "ok  $f"
+          done
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: CloudFormation, policies, version and changelog agree
+        run: |
+          pip install --quiet pyyaml cfn-lint
+          python scripts/check_aws.py
+
+      - name: Lint CloudFormation
+        run: cfn-lint aws/cloudformation/wewatch-role.yaml
+
+      - uses: hashicorp/setup-terraform@v3
+
+      - name: Validate Terraform
+        working-directory: aws/terraform
+        run: |
+          terraform fmt -check -recursive
+          terraform init -backend=false
+          terraform validate
